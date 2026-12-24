@@ -23,8 +23,23 @@ foreach(shim
     string(REPLACE "|" ";" shim_parts ${shim})
     list(GET shim_parts 0 shim_link)
     list(GET shim_parts 1 shim_target)
-    if (NOT EXISTS ${WEBRTC_SHIMS}/${shim_link})
-        file(CREATE_LINK ${CMAKE_HOME_DIRECTORY}/${shim_target} ${WEBRTC_SHIMS}/${shim_link} SYMBOLIC)
+    set(shim_path "${WEBRTC_SHIMS}/${shim_link}")
+    set(shim_source "${CMAKE_HOME_DIRECTORY}/${shim_target}")
+    if (NOT EXISTS "${shim_path}")
+        if (CMAKE_HOST_WIN32)
+            file(TO_NATIVE_PATH "${shim_path}" shim_path_native)
+            file(TO_NATIVE_PATH "${shim_source}" shim_source_native)
+            execute_process(
+                COMMAND cmd.exe /d /c mklink /J "${shim_path_native}" "${shim_source_native}"
+                RESULT_VARIABLE shim_result
+                OUTPUT_QUIET
+                ERROR_VARIABLE shim_error)
+            if (NOT shim_result EQUAL 0)
+                message(FATAL_ERROR "Could not create WebRTC junction ${shim_path}: ${shim_error}")
+            endif()
+        else()
+            file(CREATE_LINK "${shim_source}" "${shim_path}" SYMBOLIC)
+        endif()
     endif()
 endforeach()
 
