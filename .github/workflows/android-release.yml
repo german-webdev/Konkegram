@@ -53,7 +53,7 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Install native compiler cache
         run: |
@@ -157,7 +157,7 @@ jobs:
           arm64_size=$(stat -c '%s' "release/$arm64_name")
           armv7_size=$(stat -c '%s' "release/$armv7_name")
           universal_size=$(stat -c '%s' "release/$universal_name")
-          aapt="${ANDROID_SDK_ROOT}/build-tools/35.0.0/aapt"
+          aapt="${ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt"
           arm64_version_code=$("$aapt" dump badging "release/$arm64_name" | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p")
           armv7_version_code=$("$aapt" dump badging "release/$armv7_name" | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p")
           universal_version_code=$("$aapt" dump badging "release/$universal_name" | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p")
@@ -167,11 +167,29 @@ jobs:
             exit 1
           fi
 
-          previous_tag=$(git describe --tags --abbrev=0 "${GITHUB_SHA}^" 2>/dev/null || true)
-          if [ -n "$previous_tag" ]; then
-            changelog=$(git log --pretty=format:'- %s' "${previous_tag}..${GITHUB_SHA}")
+          check_native_libraries() {
+            local apk=$1
+            shift
+            local entries
+            entries=$(unzip -Z1 "$apk") || return 1
+            for abi in "$@"; do
+              for library in libtgwsproxy.so libtmessages.49.so libtwidget.so; do
+                if ! grep -Fxq "lib/$abi/$library" <<< "$entries"; then
+                  echo "::error::$apk is missing lib/$abi/$library"
+                  return 1
+                fi
+              done
+            done
+          }
+          check_native_libraries "release/$universal_name" arm64-v8a armeabi-v7a x86 x86_64
+          check_native_libraries "release/$arm64_name" arm64-v8a
+          check_native_libraries "release/$armv7_name" armeabi-v7a
+
+          changelog_file="docs/releases/${release_tag}.md"
+          if [ -f "$changelog_file" ]; then
+            changelog=$(cat "$changelog_file")
           else
-            changelog=$(git log -n 20 --pretty=format:'- %s' "${GITHUB_SHA}")
+            changelog=""
           fi
 
           jq -n \
@@ -222,7 +240,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v7
         with:
-          name: konkegram-release-${{ github.ref_name }}-${{ github.run_number }}
+          name: konkegram-release-${{ github.run_number }}-${{ github.run_attempt }}
           path: release/
           if-no-files-found: error
           retention-days: 30
@@ -242,12 +260,19 @@ jobs:
           - **ARM64-v8a**: for most modern 64-bit Android phones and tablets.
           - **Armeabi-v7a**: for older 32-bit ARM devices.
 
-          All APK variants require Android 5.0 or newer.
+          All APK variants require Android 6.0 or newer.
           EOF
           )
+
+          changelog_file="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ -f "$changelog_file" ]; then
+            printf '%s\n\n## What\x27s new\n\n' "$release_notes" > release-notes.md
+            cat "$changelog_file" >> release-notes.md
+          else
+            printf '%s\n' "$release_notes" > release-notes.md
+          fi
 
           gh release create "$GITHUB_REF_NAME" release/* \
             --verify-tag \
             --title "Konkegram ${GITHUB_REF_NAME#v}" \
-            --notes "$release_notes" \
-            --generate-notes
+            --notes-file release-notes.md

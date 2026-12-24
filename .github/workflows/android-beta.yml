@@ -55,7 +55,7 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Install native compiler cache
         run: |
@@ -152,7 +152,7 @@ jobs:
 
           apk_sha256=$(sha256sum "beta-release/$apk_name" | cut -d ' ' -f 1)
           apk_size=$(stat -c '%s' "beta-release/$apk_name")
-          aapt="${ANDROID_SDK_ROOT}/build-tools/35.0.0/aapt"
+          aapt="${ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt"
           apk_version_code=$("$aapt" dump badging "beta-release/$apk_name" | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p")
           if [ -z "$apk_version_code" ]; then
             echo "::error::Unable to read versionCode from beta APK"
@@ -216,7 +216,7 @@ jobs:
 
           - Package: \`org.konkegram.messenger.beta\`
           - APK: Universal (ARM64, ARMv7, x86 and x86_64)
-          - Minimum Android version: 5.0
+          - Minimum Android version: 6.0
           EOF
           )
           if [ -n "$BETA_RELEASE_NOTES" ]; then
